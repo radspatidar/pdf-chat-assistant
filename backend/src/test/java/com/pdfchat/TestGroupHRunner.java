@@ -59,7 +59,11 @@ public class TestGroupHRunner {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Path TEST_FILES_DIR = Paths.get("..", "test-files");
 
+    @Autowired
+    private com.pdfchat.security.JwtService jwtService;
+
     private User testUser;
+    private String authHeader;
     private Long corpusDocId;
 
     record BenchmarkCase(
@@ -80,6 +84,8 @@ public class TestGroupHRunner {
                         .passwordHash("test_hash")
                         .role("USER")
                         .build()));
+
+        authHeader = "Bearer " + jwtService.generateToken(testUser.getId(), testUser.getEmail(), testUser.getRole());
 
         Path corpusPath = TEST_FILES_DIR.resolve("search_test_corpus.pdf").toAbsolutePath().normalize();
 
@@ -111,7 +117,7 @@ public class TestGroupHRunner {
 
         MvcResult result = mockMvc.perform(multipart("/api/documents/upload")
                         .file(file)
-                        .queryParam("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isAccepted())
                 .andReturn();
 

@@ -60,7 +60,11 @@ public class TestGroupERunner {
     @SpyBean
     private CloudinaryService cloudinaryService;
 
+    @Autowired
+    private com.pdfchat.security.JwtService jwtService;
+
     private User testUser;
+    private String authHeader;
     private static final Path TEST_FILES_DIR = Paths.get("..", "test-files");
 
     @BeforeEach
@@ -71,6 +75,8 @@ public class TestGroupERunner {
                         .passwordHash("test_hash")
                         .role("USER")
                         .build()));
+
+        authHeader = "Bearer " + jwtService.generateToken(testUser.getId(), testUser.getEmail(), testUser.getRole());
     }
 
     @Test
@@ -101,7 +107,7 @@ public class TestGroupERunner {
 
         var result1 = mockMvc.perform(multipart("/api/documents/upload")
                         .file(validFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isAccepted())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.id").isNumber())
@@ -118,7 +124,7 @@ public class TestGroupERunner {
         // Scenario 2: Missing file -> HTTP 400
         // -------------------------------------------------------------
         mockMvc.perform(multipart("/api/documents/upload")
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error", anyOf(is("BAD_REQUEST"), is("MISSING_PARAMETER"))));
@@ -133,7 +139,7 @@ public class TestGroupERunner {
 
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(emptyFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value(containsString("cannot be empty")));
@@ -150,7 +156,7 @@ public class TestGroupERunner {
 
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(renamedImgFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value(containsString("does not begin with '%PDF-' header")));
@@ -167,7 +173,7 @@ public class TestGroupERunner {
 
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(fakePdfFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value(containsString("does not begin with '%PDF-' header")));
@@ -184,7 +190,7 @@ public class TestGroupERunner {
 
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(corruptFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value(containsString("Malformed or corrupted PDF file")));
@@ -202,7 +208,7 @@ public class TestGroupERunner {
 
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(oversizedFile)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().is(anyOf(is(400), is(413))))
                 .andExpect(jsonPath("$.message").value(containsString("20 MB")));
 
@@ -212,9 +218,10 @@ public class TestGroupERunner {
         // Scenario 8: Unknown user ID -> HTTP 400 (or consistent not found)
         // -------------------------------------------------------------
         long nonExistentUserId = testUser.getId() + 999999L;
+        String unknownUserHeader = "Bearer " + jwtService.generateToken(nonExistentUserId, "ghost@pdfchat.com", "USER");
         mockMvc.perform(multipart("/api/documents/upload")
                         .file(validFile)
-                        .param("userId", String.valueOf(nonExistentUserId)))
+                        .header("Authorization", unknownUserHeader))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value(containsString("User not found with id: " + nonExistentUserId)));
@@ -236,7 +243,7 @@ public class TestGroupERunner {
 
         var result9 = mockMvc.perform(multipart("/api/documents/upload")
                         .file(validFileForScenario9)
-                        .param("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.error").value("INTERNAL_SERVER_ERROR"))

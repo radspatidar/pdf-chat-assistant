@@ -15,4 +15,6 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     Optional<Document> findByUserIdAndSha256(Long userId, String sha256);
 
     List<Document> findByStatus(String status);
+
+    boolean existsByUserIdAndStatus(Long userId, String status);
 }

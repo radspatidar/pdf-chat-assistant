@@ -63,7 +63,11 @@ public class TestGroupGRunner {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Path TEST_FILES_DIR = Paths.get("..", "test-files");
 
+    @Autowired
+    private com.pdfchat.security.JwtService jwtService;
+
     private User testUser;
+    private String authHeader;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -74,6 +78,8 @@ public class TestGroupGRunner {
                         .passwordHash("test_hash")
                         .role("USER")
                         .build()));
+
+        authHeader = "Bearer " + jwtService.generateToken(testUser.getId(), testUser.getEmail(), testUser.getRole());
 
         Path samplePath = TEST_FILES_DIR.resolve("three_page_sample.pdf").toAbsolutePath().normalize();
         Path scannedPath = TEST_FILES_DIR.resolve("scanned.pdf").toAbsolutePath().normalize();
@@ -111,7 +117,7 @@ public class TestGroupGRunner {
 
         MvcResult uploadResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(file)
-                        .queryParam("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
                 .andReturn();
@@ -212,7 +218,7 @@ public class TestGroupGRunner {
 
         MvcResult scannedResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(scannedFile)
-                        .queryParam("userId", testUser.getId().toString()))
+                        .header("Authorization", authHeader))
                 .andExpect(status().isAccepted())
                 .andReturn();
 

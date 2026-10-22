@@ -70,8 +70,13 @@ public class TestGroupFRunner {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Path TEST_FILES_DIR = Paths.get("..", "test-files");
 
+    @Autowired
+    private com.pdfchat.security.JwtService jwtService;
+
     private User testUser1;
     private User testUser2;
+    private String authHeader1;
+    private String authHeader2;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -90,6 +95,9 @@ public class TestGroupFRunner {
                         .passwordHash("test_hash")
                         .role("USER")
                         .build()));
+
+        authHeader1 = "Bearer " + jwtService.generateToken(testUser1.getId(), testUser1.getEmail(), testUser1.getRole());
+        authHeader2 = "Bearer " + jwtService.generateToken(testUser2.getId(), testUser2.getEmail(), testUser2.getRole());
 
         // Default Cloudinary mock to prevent external network calls during unit runner
         doAnswer(invocation -> Map.of(
@@ -121,7 +129,7 @@ public class TestGroupFRunner {
 
         MvcResult result1 = mockMvc.perform(multipart("/api/documents/upload")
                         .file(fileForUser1)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
                 .andExpect(jsonPath("$.id").isNumber())
@@ -146,7 +154,7 @@ public class TestGroupFRunner {
 
         MvcResult resultDuplicate = mockMvc.perform(multipart("/api/documents/upload")
                         .file(fileForUser1)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(docIdUser1))
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
@@ -157,16 +165,16 @@ public class TestGroupFRunner {
         verify(cloudinaryService, never()).uploadPdf(any());
         System.out.printf("  ✓ Duplicate detected! Returned existing docId=%d with HTTP 200 OK without re-upload%n", docIdUser1);
 
-        // ---------------------------------------------------------------------
+        // -------------------------------------------------------------
         // F1.3: Different user + same file: Allowed under per-user uniqueness policy
-        // ---------------------------------------------------------------------
+        // -------------------------------------------------------------
         System.out.println("\n[F1.3] Uploading exact same PDF for User 2 (Cross-User Allowed)...");
         MockMultipartFile fileForUser2 = new MockMultipartFile(
                 "file", "report_user2.pdf", "application/pdf", uniquePdfA);
 
         MvcResult resultUser2 = mockMvc.perform(multipart("/api/documents/upload")
                         .file(fileForUser2)
-                        .queryParam("userId", testUser2.getId().toString()))
+                        .header("Authorization", authHeader2))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
                 .andExpect(jsonPath("$.id").isNumber())
@@ -188,7 +196,7 @@ public class TestGroupFRunner {
 
         MvcResult resultDifferent = mockMvc.perform(multipart("/api/documents/upload")
                         .file(fileDifferentContent)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.id").isNumber())
                 .andReturn();
@@ -265,7 +273,7 @@ public class TestGroupFRunner {
 
         MvcResult asyncResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(asyncFile)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
                 .andReturn();
@@ -275,7 +283,7 @@ public class TestGroupFRunner {
 
         // Status polling endpoint GET /api/documents/{id}/status
         mockMvc.perform(get("/api/documents/" + asyncDocId + "/status")
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PROCESSING"));
         System.out.printf("  ✓ Polled /api/documents/%d/status: confirmed initial PROCESSING state%n", asyncDocId);
@@ -288,7 +296,7 @@ public class TestGroupFRunner {
 
         // Poll again and verify COMPLETED
         mockMvc.perform(get("/api/documents/" + asyncDocId + "/status")
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.pageCount").value(3));
@@ -304,7 +312,7 @@ public class TestGroupFRunner {
 
         MvcResult failResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(failingFile)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andReturn();
 
@@ -318,7 +326,7 @@ public class TestGroupFRunner {
 
         // Poll status endpoint to verify FAILED status and sanitized error
         mockMvc.perform(get("/api/documents/" + failingDocId + "/status")
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"))
                 .andExpect(jsonPath("$.errorMessage").value(containsString("embedding-service")));
@@ -332,7 +340,7 @@ public class TestGroupFRunner {
         // Method A: Re-uploading exact same file for a FAILED document triggers automatic retry
         MvcResult reuploadRetryResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(failingFile)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.id").value(failingDocId))
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
@@ -345,9 +353,9 @@ public class TestGroupFRunner {
         failingDoc.setErrorMessage("Prior failure");
         documentRepository.save(failingDoc);
 
-        // Method B: Calling POST /api/documents/{id}/retry?userId=1
+        // Method B: Calling POST /api/documents/{id}/retry
         mockMvc.perform(post("/api/documents/" + failingDocId + "/retry")
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.id").value(failingDocId))
                 .andExpect(jsonPath("$.status").value("PROCESSING"))
@@ -371,7 +379,7 @@ public class TestGroupFRunner {
 
         MvcResult strandedResult = mockMvc.perform(multipart("/api/documents/upload")
                         .file(strandedFile)
-                        .queryParam("userId", testUser1.getId().toString()))
+                        .header("Authorization", authHeader1))
                 .andExpect(status().isAccepted())
                 .andReturn();
 

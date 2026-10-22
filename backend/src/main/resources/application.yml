@@ -21,6 +21,24 @@ spring:
       max-file-size: 20MB
       max-request-size: 20MB
 
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:llama3.2:3b}
+          temperature: 0.0
+
+jwt:
+  secret: ${JWT_SECRET:dev-pdfchat-super-secure-jwt-secret-key-with-256-bits-minimum-length-for-hmac-sha}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+
+chat:
+  max-concurrency: ${CHAT_MAX_CONCURRENCY:2}
+  max-context-tokens: ${CHAT_MAX_CONTEXT_TOKENS:3500}
+  connect-timeout-seconds: ${CHAT_CONNECT_TIMEOUT_SECONDS:10}
+  read-timeout-seconds: ${CHAT_READ_TIMEOUT_SECONDS:60}
+
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:}
   api-key: ${CLOUDINARY_API_KEY:}

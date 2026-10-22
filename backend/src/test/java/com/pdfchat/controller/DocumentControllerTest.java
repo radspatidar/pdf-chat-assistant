@@ -4,6 +4,8 @@ import com.pdfchat.entity.Document;
 import com.pdfchat.entity.User;
 import com.pdfchat.exception.ResourceNotFoundException;
 import com.pdfchat.service.DocumentService;
+import com.pdfchat.security.UserPrincipal;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -27,6 +31,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+
 @ExtendWith(MockitoExtension.class)
 class DocumentControllerTest {
 
@@ -39,16 +45,38 @@ class DocumentControllerTest {
     private DocumentController documentController;
 
     private User testUser;
+    private UserPrincipal testPrincipal;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(documentController)
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
 
         testUser = new User();
         testUser.setId(1L);
         testUser.setEmail("test@pdfchat.com");
+
+        testPrincipal = UserPrincipal.create(1L, "test@pdfchat.com", "USER");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(testPrincipal, null, testPrincipal.getAuthorities())
+        );
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("GET /api/documents without authentication should return HTTP 401 Unauthorized")
+    void shouldReturn401WhenUnauthenticated() throws Exception {
+        SecurityContextHolder.clearContext();
+
+        mockMvc.perform(get("/api/documents"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -167,11 +195,10 @@ class DocumentControllerTest {
     @Test
     @DisplayName("GET /api/documents/{id} should return 403 Forbidden on security access violation")
     void shouldReturnForbiddenWhenAccessDenied() throws Exception {
-        when(documentService.getDocumentById(100L, 2L))
+        when(documentService.getDocumentById(100L, 1L))
                 .thenThrow(new SecurityException("Access denied: You do not own document with id: 100"));
 
-        mockMvc.perform(get("/api/documents/100")
-                        .param("userId", "2"))
+        mockMvc.perform(get("/api/documents/100"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value(containsString("Access denied")));
