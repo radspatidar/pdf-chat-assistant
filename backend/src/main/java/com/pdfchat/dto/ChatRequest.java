@@ -39,8 +39,15 @@ public class ChatRequest {
     private Integer topK = 5;
 
     /**
-     * Optional user ID for development testing until authentication is wired.
+     * Optional existing conversation. Ownership is checked against JWT identity.
      */
+    @Positive(message = "Session ID must be positive")
+    private Long sessionId;
+
+    /**
+     * Legacy client field. Never accepted as an identity source.
+     */
+    @JsonIgnore
     private Long userId;
 
     public String getQuery() {
@@ -71,6 +78,9 @@ public class ChatRequest {
         }
         if (query.trim().length() > 1000) {
             throw new IllegalArgumentException("Question query must not exceed 1000 characters");
+        }
+        if (sessionId != null && sessionId <= 0) {
+            throw new IllegalArgumentException("Session ID must be positive");
         }
         if (topK != null && (topK < 1 || topK > 20)) {
             throw new IllegalArgumentException("TopK must be between 1 and 20");

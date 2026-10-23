@@ -23,4 +23,7 @@ public class ChatResponse {
     private List<Citation> citations;
     private boolean grounded;
     private Integer retrievedChunksCount;
+    private Long sessionId;
+    private Long userMessageId;
+    private Long assistantMessageId;
 }
