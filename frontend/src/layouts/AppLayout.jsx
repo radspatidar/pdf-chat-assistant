@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   FileText,
@@ -16,7 +16,12 @@ import { Badge } from '../components/ui/Badge.jsx';
 export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const currentTitle = location.pathname.startsWith('/chat')
+    ? 'Chat Assistant'
+    : 'Document Library';
 
   const handleSignOut = () => {
     logout();
@@ -78,7 +83,7 @@ export function AppLayout() {
             <span style={styles.navText}>Document Library</span>
           </NavLink>
 
-          {/* Chat destination visually prepared but clearly marked as Phase 2 */}
+          {/* Chat Assistant */}
           <NavLink
             to="/chat"
             onClick={() => setMobileMenuOpen(false)}
@@ -146,7 +151,7 @@ export function AppLayout() {
             >
               <Menu size={20} />
             </button>
-            <h2 style={styles.pageHeaderTitle}>Document Library</h2>
+            <h2 style={styles.pageHeaderTitle}>{currentTitle}</h2>
           </div>
 
           <div style={styles.headerRight}>

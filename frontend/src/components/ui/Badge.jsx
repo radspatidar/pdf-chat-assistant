@@ -7,6 +7,7 @@ export function Badge({
   className = '',
   icon: Icon,
   style = {},
+  ...restProps
 }) {
   const baseStyle = {
     display: 'inline-flex',
@@ -72,6 +73,7 @@ export function Badge({
         ...variantStyles[variant],
         ...style,
       }}
+      {...restProps}
     >
       {Icon && <Icon size={size === 'sm' ? 10 : 12} />}
       {children}
